@@ -197,7 +197,7 @@ table.grid td.name,table.grid th.name{text-align:left;min-width:130px}
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div style="text-align:center;padding:48px 16px;font-family:inherit;font-size:18px;">Đang tải app…</div></div>
     <div id="modal-root"></div>
     <div id="toast-root"></div>
     <div id="print-sheet"></div>
@@ -1268,7 +1268,9 @@ function startPresent(deckId) {
 // 3) KỊCH BẢN STUDIO
 // =====================================================================
 function sbSplitScenes(idea, count) {
-  var parts = String(idea || "").replace(/\s+/g, " ").split(/(?<=[.!?…])\s+|\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  var bits = String(idea || "").replace(/\s+/g, " ").split(/([.!?…])\s+/);
+  var parts = [];
+  for (var i = 0; i < bits.length; i += 2) { var seg = ((bits[i] || "") + (bits[i + 1] || "")).trim(); if (seg) parts.push(seg); }
   var scenes = [];
   if (parts.length >= 2) {
     parts.forEach(function (p, i) { scenes.push({ n: i + 1, desc: p }); });

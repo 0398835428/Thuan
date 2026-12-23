@@ -273,6 +273,16 @@
       .btn-png { background: #fffdf7; color: #7c1d24; box-shadow: inset 0 0 0 1.5px #e3d5bd; }
       .btn[disabled] { opacity: .55; cursor: wait; transform: none; }
       .export-status { margin: 0; font-size: .86rem; line-height: 1.55; color: #5a6a84; min-height: 1.35em; }
+      /* manual save/share fallback for the browser card (phones block
+         automatic downloads, so a real tappable link always stays here) */
+      .browser-save {
+        display: grid; gap: 10px; margin-top: 2px; padding: 14px;
+        border: 1.5px solid var(--gold); border-radius: 18px; background: #fff6dd;
+      }
+      .browser-save[hidden] { display: none; }
+      .browser-save p { margin: 0; font-size: .9rem; line-height: 1.6; color: #5d4a14; }
+      .browser-save-link { display: block; text-align: center; text-decoration: none; }
+      .browser-save .btn[hidden] { display: none; }
 
       /* picture picker in the editor: Thay ảnh 3D 1, 2, 3, 4 */
       .variant-box {
@@ -419,6 +429,11 @@
           <button class="btn btn-ghost" id="musicBtn" type="button" aria-pressed="true">♪&nbsp; Nhạc nền: Bật</button>
           <button class="btn btn-ghost" id="toggleBtn" type="button">Mở thiệp</button>
           <p class="export-status" id="exportStatus" aria-live="polite"></p>
+          <div class="browser-save" id="browserSaveBox" hidden>
+            <p>File thiệp đã đóng gói xong. Trên điện thoại, bạn bấm <strong>Chia sẻ / Lưu vào Files</strong> để lưu vào máy hoặc gửi qua Zalo, Messenger; hoặc bấm nút tải file ở dưới.</p>
+            <button class="btn btn-browser" id="browserShareBtn" type="button" hidden>Chia sẻ / Lưu vào Files</button>
+            <a class="btn btn-export browser-save-link" id="browserSaveLink" href="#" target="_blank" rel="noopener">Tải file thiệp (.html)</a>
+          </div>
         </div>
 
         <p class="snow-meter" aria-live="polite">
@@ -427,7 +442,7 @@
           </span>
           <span id="snowLabel">Tuyết đang chờ trong mây…</span>
         </p>
-        <p class="tip">Mẹo nhỏ: bấm “Thay ảnh 3D” 1, 2, 3, 4 để đổi cảnh — ông già Noel, tuần lộc kéo xe quà, gia đình người tuyết dưới cực quang, hay gấu trắng ôm quà; ngay trên thiệp cũng có nút “Thay ảnh” để chuyển nhanh. Nút “Xuất thiệp trình duyệt (có bìa)” tạo một file .html — người nhận mở bằng Chrome hay Safari sẽ thấy bìa trước, bấm “Mở thiệp” là nhạc vang lên và cảnh 3D xoay được. Kéo ngang trên thiệp để xoay quanh cây thông, chụm hai ngón để phóng to, chạm vào nhân vật để bạn ấy nhảy lên chào bạn; chọn ảnh và xoay tới góc ưng ý rồi xuất GIF động, video kèm nhạc hoặc ảnh PNG cũng được nhé.</p>
+        <p class="tip">Mẹo nhỏ: bấm “Thay ảnh 3D” 1, 2, 3, 4 để đổi cảnh — ông già Noel, tuần lộc kéo xe quà, gia đình người tuyết dưới cực quang, hay gấu trắng ôm quà; ngay trên thiệp cũng có nút “Thay ảnh” để chuyển nhanh. Nút “Xuất thiệp trình duyệt (có bìa)” tạo một file .html — người nhận mở bằng Chrome hay Safari sẽ thấy bìa trước, bấm “Mở thiệp” là nhạc vang lên và cảnh 3D xoay được; trên điện thoại, bấm xuất sẽ mở bảng chia sẻ để bạn lưu vào Files/Tệp hoặc gửi thẳng qua Zalo, Messenger. Kéo ngang trên thiệp để xoay quanh cây thông, chụm hai ngón để phóng to, chạm vào nhân vật để bạn ấy nhảy lên chào bạn; chọn ảnh và xoay tới góc ưng ý rồi xuất GIF động, video kèm nhạc hoặc ảnh PNG cũng được nhé.</p>
       </aside>
     </main>
 
@@ -454,6 +469,9 @@
         var musicBtn = document.getElementById("musicBtn");
         var musicFab = document.getElementById("musicFab");
         var browserBtn = document.getElementById("browserBtn");
+        var browserSaveBox = document.getElementById("browserSaveBox");
+        var browserSaveLink = document.getElementById("browserSaveLink");
+        var browserShareBtn = document.getElementById("browserShareBtn");
         var exportBtn = document.getElementById("exportBtn");
         var gifBtn = document.getElementById("gifBtn");
         var videoBtn = document.getElementById("videoBtn");
@@ -2307,126 +2325,266 @@
            no companion files, resets it to the closed cover, hides the
            editor, and bakes in the current names/message/music choice.
            The recipient opens the .html in a browser, sees the cover
-           first, taps "Mở thiệp" and gets the music + rotatable 3D scene. */
-        function exportBrowserCard() {
-          if (exporting) return;
-          exporting = true;
-          setExportBusy(true);
-          exportStatus.textContent = "Đang đóng gói thiệp trình duyệt có bìa…";
-          var clone = document.documentElement.cloneNode(true);
-          var scripts = clone.querySelectorAll("script");
-          var threeScript = null;
+           first, taps "Mở thiệp" and gets the music + rotatable 3D scene.
+
+           Phones need special handling: mobile browsers and in-app
+           webviews silently block a programmatic download that happens
+           after an async fetch (the tap's user activation is gone), and
+           iOS often refuses blob downloads of .html files altogether.
+           So the 3D library is prefetched while the page is idle, the
+           card is packaged synchronously inside the tap, and on phones
+           it is handed to the system share sheet (Save to Files, Zalo,
+           Messenger…). A tappable download/share box always stays on
+           screen as a manual fallback. */
+        var threeSourceCache = null;
+        var threeSourcePromise = null;
+        function findThreeScript(root) {
+          var scripts = root.querySelectorAll("script");
+          var found = null;
           scripts.forEach(function (s) {
             var src = s.getAttribute("src") || "";
-            if (src.indexOf("three") >= 0) threeScript = s;
+            if (src.indexOf("three") >= 0) found = s;
           });
-          if (!threeScript) {
-            // Re-exporting from an already-packaged card: the library is the
-            // first large inline script (the card's own script comes last).
+          if (!found) {
+            // Re-exporting from an already-packaged card: the library is
+            // the first large inline script (the card's own script is last).
             scripts.forEach(function (s) {
-              if (!threeScript && !s.getAttribute("src") && s.textContent.length > 50000) threeScript = s;
+              if (!found && !s.getAttribute("src") && s.textContent.length > 50000) found = s;
             });
           }
-          var threeReady;
-          if (threeScript && !threeScript.getAttribute("src")) {
-            threeReady = Promise.resolve(threeScript.textContent); // already inlined (re-export)
-          } else if (threeScript) {
-            threeReady = fetch(threeScript.getAttribute("src")).then(function (res) {
+          return found;
+        }
+        function loadThreeSource() {
+          if (threeSourceCache) return Promise.resolve(threeSourceCache);
+          if (threeSourcePromise) return threeSourcePromise;
+          var scriptEl = findThreeScript(document);
+          var pending;
+          if (scriptEl && !scriptEl.getAttribute("src")) {
+            pending = Promise.resolve(scriptEl.textContent); // already inlined (re-export)
+          } else if (scriptEl) {
+            pending = fetch(scriptEl.getAttribute("src")).then(function (res) {
               if (!res.ok) throw new Error("three fetch " + res.status);
               return res.text();
             });
           } else {
-            threeReady = Promise.reject(new Error("three script not found"));
+            pending = Promise.reject(new Error("three script not found"));
           }
-          threeReady.then(function (threeSource) {
-            if (!threeSource || threeSource.length < 50000 ||
-                threeSource.indexOf("OrbitControls") < 0) throw new Error("three source invalid");
-            threeScript.removeAttribute("src");
-            threeScript.textContent = threeSource.replace(/<\/script/gi, "<\\/script");
-
-            // Reset live state so the recipient starts at the closed cover.
-            var sceneClone = clone.querySelector("#scene");
-            if (sceneClone) {
-              sceneClone.classList.remove("opened", "dragged");
-              sceneClone.setAttribute("data-variant", String(currentVariant));
+          threeSourcePromise = pending.then(function (source) {
+            if (!source || source.length < 50000 || source.indexOf("OrbitControls") < 0) {
+              throw new Error("three source invalid");
             }
-            clone.querySelectorAll("[data-variant-btn]").forEach(function (b) {
-              var isCurrent = Number(b.getAttribute("data-variant-btn")) === currentVariant;
-              b.classList.toggle("active", isCurrent);
-              b.setAttribute("aria-pressed", String(isCurrent));
+            threeSourceCache = source;
+            return source;
+          }).catch(function (err) {
+            threeSourcePromise = null; // allow a retry on the next tap
+            throw err;
+          });
+          return threeSourcePromise;
+        }
+        // Prefetch while idle (the library is already in the browser cache
+        // from the <script> tag) so the export tap can package and share
+        // synchronously, inside the tap's user activation.
+        if (window.requestIdleCallback) {
+          window.requestIdleCallback(function () { loadThreeSource().catch(function () {}); }, { timeout: 3000 });
+        } else {
+          setTimeout(function () { loadThreeSource().catch(function () {}); }, 600);
+        }
+
+        function buildBrowserCardBlob(threeSource) {
+          var clone = document.documentElement.cloneNode(true);
+          var scripts = clone.querySelectorAll("script");
+          var threeScript = findThreeScript(clone);
+          if (!threeScript) throw new Error("three script not found");
+          threeScript.removeAttribute("src");
+          threeScript.textContent = threeSource.replace(/<\/script/gi, "<\\/script");
+
+          // Reset live state so the recipient starts at the closed cover.
+          var sceneClone = clone.querySelector("#scene");
+          if (sceneClone) {
+            sceneClone.classList.remove("opened", "dragged");
+            sceneClone.setAttribute("data-variant", String(currentVariant));
+          }
+          clone.querySelectorAll("[data-variant-btn]").forEach(function (b) {
+            var isCurrent = Number(b.getAttribute("data-variant-btn")) === currentVariant;
+            b.classList.toggle("active", isCurrent);
+            b.setAttribute("aria-pressed", String(isCurrent));
+          });
+          clone.querySelectorAll(".spark").forEach(function (el) { el.remove(); });
+          clone.querySelectorAll("[disabled]").forEach(function (el) { el.removeAttribute("disabled"); });
+          var speechClone = clone.querySelector("#speech");
+          if (speechClone) speechClone.removeAttribute("style");
+          var errorClone = clone.querySelector("#gl-error");
+          if (errorClone) { errorClone.removeAttribute("style"); errorClone.textContent = ""; }
+          var statusClone = clone.querySelector("#exportStatus");
+          if (statusClone) statusClone.textContent = "";
+          var saveBoxClone = clone.querySelector("#browserSaveBox");
+          if (saveBoxClone) saveBoxClone.hidden = true;
+          var saveLinkClone = clone.querySelector("#browserSaveLink");
+          if (saveLinkClone) { saveLinkClone.removeAttribute("href"); saveLinkClone.removeAttribute("download"); }
+          var shareBtnClone = clone.querySelector("#browserShareBtn");
+          if (shareBtnClone) shareBtnClone.hidden = true;
+          var toggleClone = clone.querySelector("#toggleBtn");
+          if (toggleClone) toggleClone.textContent = "Mở thiệp";
+          clone.querySelectorAll("#snowDots .dot").forEach(function (d) { d.classList.remove("on"); });
+          var snowLabelClone = clone.querySelector("#snowLabel");
+          if (snowLabelClone) snowLabelClone.textContent = levelText[0];
+          var fabClone = clone.querySelector("#musicFab");
+          if (fabClone) {
+            fabClone.classList.remove("playing");
+            fabClone.classList.toggle("off", !musicWanted);
+          }
+          var canvasClone = clone.querySelector("#gl");
+          if (canvasClone) { canvasClone.removeAttribute("width"); canvasClone.removeAttribute("height"); }
+
+          // Bake in the current greeting (visible text + JSON preset).
+          var msg = msgInput.value.trim() || "Chúc bạn một đêm Giáng sinh an lành và ấm áp.";
+          function setText(sel, text) {
+            var el = clone.querySelector(sel);
+            if (el) el.textContent = text;
+          }
+          setText("#headName", recipient());
+          setText("#coverName", recipient());
+          setText("#coverFrom", sender());
+          setText("#signName", sender());
+          setText("#messageOut", msg);
+          var toClone = clone.querySelector("#toInput");
+          if (toClone) toClone.setAttribute("value", recipient());
+          var fromClone = clone.querySelector("#fromInput");
+          if (fromClone) fromClone.setAttribute("value", sender());
+          var msgClone = clone.querySelector("#msgInput");
+          if (msgClone) msgClone.textContent = msg;
+          var titleClone = clone.querySelector("title");
+          if (titleClone) titleClone.textContent = "Thiệp Giáng sinh gửi " + recipient();
+
+          var oldPreset = clone.querySelector("#card-preset");
+          if (oldPreset) oldPreset.remove();
+          var presetEl = document.createElement("script");
+          presetEl.type = "application/json";
+          presetEl.id = "card-preset";
+          presetEl.textContent = JSON.stringify({
+            to: recipient(), from: sender(), msg: msg, music: musicWanted, variant: currentVariant
+          }).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
+          var mainScript = scripts[scripts.length - 1];
+          mainScript.parentNode.insertBefore(presetEl, mainScript);
+
+          // Recipient layout: one full-screen card, no editor panel.
+          var oldStyle = clone.querySelector("#browser-card-style");
+          if (oldStyle) oldStyle.remove();
+          var styleEl = document.createElement("style");
+          styleEl.id = "browser-card-style";
+          styleEl.textContent =
+            ".wrap{grid-template-columns:minmax(0,780px);justify-content:center;align-content:center;" +
+            "min-height:100dvh;padding:clamp(10px,2.5vw,28px)}" +
+            ".editor{display:none!important}" +
+            ".scene{height:min(880px,94dvh);min-height:0}";
+          clone.querySelector("head").appendChild(styleEl);
+
+          return {
+            blob: new Blob(["<!doctype html>\n" + clone.outerHTML],
+              { type: "text/html;charset=utf-8" }),
+            filename: "thiep-noel-" + fileSlug(recipient()) + ".html"
+          };
+        }
+
+        var lastBrowserFile = null;
+        var lastBrowserUrl = null;
+        function isPhoneLike() {
+          var ua = navigator.userAgent || "";
+          if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+          // iPadOS reports a desktop Mac user agent; touch + coarse
+          // pointer + a tablet-sized screen gives it away.
+          return (navigator.maxTouchPoints || 0) > 1 &&
+            window.matchMedia("(pointer: coarse)").matches &&
+            Math.min(window.screen.width, window.screen.height) < 900;
+        }
+        function canShareBrowserFile(file) {
+          try {
+            return !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+          } catch (err) { return false; }
+        }
+        function shareBrowserFile(file) {
+          return navigator.share({
+            files: [file],
+            title: "Thiệp Giáng sinh gửi " + recipient(),
+            text: sender() + " gửi bạn một tấm thiệp Giáng sinh 3D — mở file bằng trình duyệt, bấm “Mở thiệp” nhé!"
+          });
+        }
+        // Show the packaged card in the save box and, when this runs
+        // inside the export tap (autoSave), immediately share it on
+        // phones or download it elsewhere. The box stays as a manual
+        // fallback either way; its link is a real tap target, so it
+        // works even where automatic downloads are blocked.
+        function presentBrowserCard(built, autoSave) {
+          var file = null;
+          try { file = new File([built.blob], built.filename, { type: "text/html" }); } catch (err) { file = null; }
+          lastBrowserFile = file;
+          if (lastBrowserUrl) URL.revokeObjectURL(lastBrowserUrl);
+          lastBrowserUrl = URL.createObjectURL(built.blob);
+          browserSaveLink.href = lastBrowserUrl;
+          browserSaveLink.setAttribute("download", built.filename);
+          var shareable = canShareBrowserFile(file);
+          browserShareBtn.hidden = !shareable;
+          browserSaveBox.hidden = false;
+          var size = sizeText(built.blob.size);
+          if (autoSave && isPhoneLike() && shareable) {
+            exportStatus.textContent = "Đã đóng gói xong (" + size +
+              ") — bạn chọn “Lưu vào Files/Tệp” để lưu vào máy, hoặc gửi thẳng qua Zalo, Messenger nhé!";
+            shareBrowserFile(file).then(function () {
+              exportStatus.textContent = "Đã chia sẻ thiệp trình duyệt có bìa (" + size + ") cho " +
+                recipient() + " rồi đấy! Muốn gửi thêm cho người khác, bấm nút chia sẻ ở dưới.";
+            }).catch(function (err) {
+              if (err && err.name === "AbortError") {
+                exportStatus.textContent = "Bạn đã đóng bảng chia sẻ — khi sẵn sàng, bấm “Chia sẻ / Lưu vào Files” hoặc “Tải file thiệp” ở dưới nhé.";
+              } else {
+                browserSaveLink.click();
+                exportStatus.textContent = "Điện thoại chưa mở được bảng chia sẻ nên mình chuyển sang tải file (" +
+                  size + "). Nếu chưa thấy file đâu, bấm nút “Tải file thiệp” ở dưới nhé.";
+              }
             });
-            clone.querySelectorAll(".spark").forEach(function (el) { el.remove(); });
-            clone.querySelectorAll("[disabled]").forEach(function (el) { el.removeAttribute("disabled"); });
-            var speechClone = clone.querySelector("#speech");
-            if (speechClone) speechClone.removeAttribute("style");
-            var errorClone = clone.querySelector("#gl-error");
-            if (errorClone) { errorClone.removeAttribute("style"); errorClone.textContent = ""; }
-            var statusClone = clone.querySelector("#exportStatus");
-            if (statusClone) statusClone.textContent = "";
-            var toggleClone = clone.querySelector("#toggleBtn");
-            if (toggleClone) toggleClone.textContent = "Mở thiệp";
-            clone.querySelectorAll("#snowDots .dot").forEach(function (d) { d.classList.remove("on"); });
-            var snowLabelClone = clone.querySelector("#snowLabel");
-            if (snowLabelClone) snowLabelClone.textContent = levelText[0];
-            var fabClone = clone.querySelector("#musicFab");
-            if (fabClone) {
-              fabClone.classList.remove("playing");
-              fabClone.classList.toggle("off", !musicWanted);
-            }
-            var canvasClone = clone.querySelector("#gl");
-            if (canvasClone) { canvasClone.removeAttribute("width"); canvasClone.removeAttribute("height"); }
-
-            // Bake in the current greeting (visible text + JSON preset).
-            var msg = msgInput.value.trim() || "Chúc bạn một đêm Giáng sinh an lành và ấm áp.";
-            function setText(sel, text) {
-              var el = clone.querySelector(sel);
-              if (el) el.textContent = text;
-            }
-            setText("#headName", recipient());
-            setText("#coverName", recipient());
-            setText("#coverFrom", sender());
-            setText("#signName", sender());
-            setText("#messageOut", msg);
-            var toClone = clone.querySelector("#toInput");
-            if (toClone) toClone.setAttribute("value", recipient());
-            var fromClone = clone.querySelector("#fromInput");
-            if (fromClone) fromClone.setAttribute("value", sender());
-            var msgClone = clone.querySelector("#msgInput");
-            if (msgClone) msgClone.textContent = msg;
-            var titleClone = clone.querySelector("title");
-            if (titleClone) titleClone.textContent = "Thiệp Giáng sinh gửi " + recipient();
-
-            var oldPreset = clone.querySelector("#card-preset");
-            if (oldPreset) oldPreset.remove();
-            var presetEl = document.createElement("script");
-            presetEl.type = "application/json";
-            presetEl.id = "card-preset";
-            presetEl.textContent = JSON.stringify({
-              to: recipient(), from: sender(), msg: msg, music: musicWanted, variant: currentVariant
-            }).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
-            var mainScript = scripts[scripts.length - 1];
-            mainScript.parentNode.insertBefore(presetEl, mainScript);
-
-            // Recipient layout: one full-screen card, no editor panel.
-            var oldStyle = clone.querySelector("#browser-card-style");
-            if (oldStyle) oldStyle.remove();
-            var styleEl = document.createElement("style");
-            styleEl.id = "browser-card-style";
-            styleEl.textContent =
-              ".wrap{grid-template-columns:minmax(0,780px);justify-content:center;align-content:center;" +
-              "min-height:100dvh;padding:clamp(10px,2.5vw,28px)}" +
-              ".editor{display:none!important}" +
-              ".scene{height:min(880px,94dvh);min-height:0}";
-            clone.querySelector("head").appendChild(styleEl);
-
-            var blob = new Blob(["<!doctype html>\n" + clone.outerHTML],
-              { type: "text/html;charset=utf-8" });
-            downloadBlob(blob, "thiep-noel-" + fileSlug(recipient()) + ".html");
-            return blob.size;
-          }).then(function (size) {
-            exportStatus.textContent = "Đã xuất thiệp trình duyệt có bìa (" + sizeText(size) +
+          } else if (autoSave) {
+            browserSaveLink.click();
+            exportStatus.textContent = "Đã xuất thiệp trình duyệt có bìa (" + size +
               ") — gửi file .html này cho " + recipient() +
-              ", bạn ấy mở bằng Chrome hay Safari là thấy bìa trước, bấm “Mở thiệp” để nghe nhạc và xoay cảnh 3D.";
+              ", bạn ấy mở bằng Chrome hay Safari là thấy bìa trước, bấm “Mở thiệp” để nghe nhạc và xoay cảnh 3D." +
+              " Nếu máy chưa tải file, bấm nút “Tải file thiệp” ở dưới nhé.";
+          } else {
+            exportStatus.textContent = "Đã đóng gói xong (" + size +
+              ") — bấm nút ở dưới để chia sẻ hoặc tải file thiệp nhé!";
+          }
+          if (isPhoneLike() || !autoSave) {
+            browserSaveBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        }
+        browserShareBtn.addEventListener("click", function () {
+          if (!canShareBrowserFile(lastBrowserFile)) { browserSaveLink.click(); return; }
+          shareBrowserFile(lastBrowserFile).then(function () {
+            exportStatus.textContent = "Đã chia sẻ thiệp trình duyệt có bìa cho " + recipient() + " rồi đấy!";
+          }).catch(function (err) {
+            if (err && err.name === "AbortError") return; // user closed the sheet
+            browserSaveLink.click();
+            exportStatus.textContent = "Điện thoại chưa mở được bảng chia sẻ nên mình chuyển sang tải file. Nếu chưa thấy file đâu, bấm nút “Tải file thiệp” nhé.";
+          });
+        });
+        function exportBrowserCard() {
+          if (exporting) return;
+          if (threeSourceCache) {
+            // Synchronous path: package + share/download inside the tap,
+            // which is what mobile browsers require.
+            try {
+              presentBrowserCard(buildBrowserCardBlob(threeSourceCache), true);
+            } catch (err) {
+              exportStatus.textContent = "Chưa đóng gói được bản trình duyệt trên thiết bị này, bạn thử lại giúp mình nhé.";
+            }
+            return;
+          }
+          // Library not prefetched yet (very fast tap / slow network):
+          // package async, then let the user tap the save box buttons —
+          // a fresh tap always carries the needed permission.
+          exporting = true;
+          setExportBusy(true);
+          exportStatus.textContent = "Đang đóng gói thiệp trình duyệt có bìa…";
+          loadThreeSource().then(function (source) {
+            presentBrowserCard(buildBrowserCardBlob(source), false);
           }).catch(function () {
             exportStatus.textContent = "Chưa đóng gói được bản trình duyệt trên thiết bị này, bạn thử lại giúp mình nhé.";
           }).then(function () {

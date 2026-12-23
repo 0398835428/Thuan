@@ -430,9 +430,10 @@
           <button class="btn btn-ghost" id="toggleBtn" type="button">Mở thiệp</button>
           <p class="export-status" id="exportStatus" aria-live="polite"></p>
           <div class="browser-save" id="browserSaveBox" hidden>
-            <p>File thiệp đã đóng gói xong. Trên điện thoại, bạn bấm <strong>Chia sẻ / Lưu vào Files</strong> để lưu vào máy hoặc gửi qua Zalo, Messenger; hoặc bấm nút tải file ở dưới.</p>
-            <button class="btn btn-browser" id="browserShareBtn" type="button" hidden>Chia sẻ / Lưu vào Files</button>
-            <a class="btn btn-export browser-save-link" id="browserSaveLink" href="#" target="_blank" rel="noopener">Tải file thiệp (.html)</a>
+            <p id="browserSaveText">Thiệp đã đóng gói xong.</p>
+            <button class="btn btn-browser" id="browserShareBtn" type="button" hidden>Chia sẻ file .zip (Zalo / Messenger / Files)</button>
+            <a class="btn btn-export browser-save-link" id="browserZipLink" href="#">Tải file thiệp (.zip) — gửi qua Zalo, Messenger</a>
+            <a class="btn btn-png browser-save-link" id="browserSaveLink" href="#">Tải file thiệp (.html) — dành cho máy tính</a>
           </div>
         </div>
 
@@ -442,7 +443,7 @@
           </span>
           <span id="snowLabel">Tuyết đang chờ trong mây…</span>
         </p>
-        <p class="tip">Mẹo nhỏ: bấm “Thay ảnh 3D” 1, 2, 3, 4 để đổi cảnh — ông già Noel, tuần lộc kéo xe quà, gia đình người tuyết dưới cực quang, hay gấu trắng ôm quà; ngay trên thiệp cũng có nút “Thay ảnh” để chuyển nhanh. Nút “Xuất thiệp trình duyệt (có bìa)” tạo một file .html — người nhận mở bằng Chrome hay Safari sẽ thấy bìa trước, bấm “Mở thiệp” là nhạc vang lên và cảnh 3D xoay được; trên điện thoại, bấm xuất sẽ mở bảng chia sẻ để bạn lưu vào Files/Tệp hoặc gửi thẳng qua Zalo, Messenger. Kéo ngang trên thiệp để xoay quanh cây thông, chụm hai ngón để phóng to, chạm vào nhân vật để bạn ấy nhảy lên chào bạn; chọn ảnh và xoay tới góc ưng ý rồi xuất GIF động, video kèm nhạc hoặc ảnh PNG cũng được nhé.</p>
+        <p class="tip">Mẹo nhỏ: bấm “Thay ảnh 3D” 1, 2, 3, 4 để đổi cảnh — ông già Noel, tuần lộc kéo xe quà, gia đình người tuyết dưới cực quang, hay gấu trắng ôm quà; ngay trên thiệp cũng có nút “Thay ảnh” để chuyển nhanh. Nút “Xuất thiệp trình duyệt (có bìa)” tạo thiệp mở bằng Chrome hay Safari: người nhận thấy bìa trước, bấm “Mở thiệp” là nhạc vang lên và cảnh 3D xoay được. Vì điện thoại thường không có ứng dụng mở thẳng file .html, trên điện thoại thiệp được đóng gói thành file .zip để bạn gửi qua Zalo, Messenger hoặc lưu vào Files/Tệp — người nhận tải về, giải nén rồi mở file thiệp bên trong bằng trình duyệt (trong .zip có sẵn hướng dẫn). Trên máy tính, file .html được tải xuống như thường. Kéo ngang trên thiệp để xoay quanh cây thông, chụm hai ngón để phóng to, chạm vào nhân vật để bạn ấy nhảy lên chào bạn; chọn ảnh và xoay tới góc ưng ý rồi xuất GIF động, video kèm nhạc hoặc ảnh PNG cũng được nhé.</p>
       </aside>
     </main>
 
@@ -471,6 +472,8 @@
         var browserBtn = document.getElementById("browserBtn");
         var browserSaveBox = document.getElementById("browserSaveBox");
         var browserSaveLink = document.getElementById("browserSaveLink");
+        var browserZipLink = document.getElementById("browserZipLink");
+        var browserSaveText = document.getElementById("browserSaveText");
         var browserShareBtn = document.getElementById("browserShareBtn");
         var exportBtn = document.getElementById("exportBtn");
         var gifBtn = document.getElementById("gifBtn");
@@ -2330,12 +2333,14 @@
            Phones need special handling: mobile browsers and in-app
            webviews silently block a programmatic download that happens
            after an async fetch (the tap's user activation is gone), and
-           iOS often refuses blob downloads of .html files altogether.
-           So the 3D library is prefetched while the page is idle, the
-           card is packaged synchronously inside the tap, and on phones
-           it is handed to the system share sheet (Save to Files, Zalo,
-           Messenger…). A tappable download/share box always stays on
-           screen as a manual fallback. */
+           phones have no app that opens a bare .html file — sharing one
+           ends in a "no app found" toast. So the 3D library is
+           prefetched while the page is idle, the card is packaged
+           synchronously inside the tap, and on phones it is wrapped in
+           a .zip (which Zalo, Messenger and Files all accept) and
+           handed to the system share sheet. Desktops keep the plain
+           .html download. A tappable download/share box always stays
+           on screen as a manual fallback. */
         var threeSourceCache = null;
         var threeSourcePromise = null;
         function findThreeScript(root) {
@@ -2421,6 +2426,10 @@
           if (saveBoxClone) saveBoxClone.hidden = true;
           var saveLinkClone = clone.querySelector("#browserSaveLink");
           if (saveLinkClone) { saveLinkClone.removeAttribute("href"); saveLinkClone.removeAttribute("download"); }
+          var zipLinkClone = clone.querySelector("#browserZipLink");
+          if (zipLinkClone) { zipLinkClone.removeAttribute("href"); zipLinkClone.removeAttribute("download"); }
+          var saveTextClone = clone.querySelector("#browserSaveText");
+          if (saveTextClone) saveTextClone.textContent = "Thiệp đã đóng gói xong.";
           var shareBtnClone = clone.querySelector("#browserShareBtn");
           if (shareBtnClone) shareBtnClone.hidden = true;
           var toggleClone = clone.querySelector("#toggleBtn");
@@ -2479,15 +2488,118 @@
             ".scene{height:min(880px,94dvh);min-height:0}";
           clone.querySelector("head").appendChild(styleEl);
 
+          var htmlText = "<!doctype html>\n" + clone.outerHTML;
           return {
-            blob: new Blob(["<!doctype html>\n" + clone.outerHTML],
-              { type: "text/html;charset=utf-8" }),
+            htmlText: htmlText,
+            blob: new Blob([htmlText], { type: "text/html;charset=utf-8" }),
             filename: "thiep-noel-" + fileSlug(recipient()) + ".html"
           };
         }
 
-        var lastBrowserFile = null;
+        /* ---- .zip wrapper for phones ----
+           A phone has no app that opens a bare .html file, so sharing
+           or downloading one ends in a "no app found" toast. A .zip is
+           accepted by Zalo, Messenger and Files everywhere; inside it
+           sits the same standalone card plus a short how-to note.
+           Stored (uncompressed) entries keep this synchronous and
+           dependency-free — the card is ~1.2 MB either way. */
+        var crcTable = null;
+        function crc32(bytes) {
+          if (!crcTable) {
+            crcTable = new Int32Array(256);
+            for (var n = 0; n < 256; n++) {
+              var c = n;
+              for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+              crcTable[n] = c;
+            }
+          }
+          var crc = -1;
+          for (var i = 0; i < bytes.length; i++) {
+            crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 255];
+          }
+          return (crc ^ -1) >>> 0;
+        }
+        function utf8Bytes(text) {
+          if (window.TextEncoder) return new TextEncoder().encode(text);
+          var bin = unescape(encodeURIComponent(text));
+          var out = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        }
+        function buildZipBlob(entries) {
+          var now = new Date();
+          var dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+          var dosDate = ((Math.max(1980, now.getFullYear()) - 1980) << 9) |
+            ((now.getMonth() + 1) << 5) | now.getDate();
+          var parts = [];
+          var central = [];
+          var offset = 0;
+          entries.forEach(function (entry) {
+            var nameBytes = utf8Bytes(entry.name);
+            var crc = crc32(entry.bytes);
+            var size = entry.bytes.length;
+            var local = new DataView(new ArrayBuffer(30));
+            local.setUint32(0, 0x04034b50, true);
+            local.setUint16(4, 20, true);          // version needed
+            local.setUint16(6, 0x0800, true);      // UTF-8 filenames
+            local.setUint16(8, 0, true);           // stored, no compression
+            local.setUint16(10, dosTime, true);
+            local.setUint16(12, dosDate, true);
+            local.setUint32(14, crc, true);
+            local.setUint32(18, size, true);
+            local.setUint32(22, size, true);
+            local.setUint16(26, nameBytes.length, true);
+            local.setUint16(28, 0, true);
+            parts.push(new Uint8Array(local.buffer), nameBytes, entry.bytes);
+
+            var cen = new DataView(new ArrayBuffer(46));
+            cen.setUint32(0, 0x02014b50, true);
+            cen.setUint16(4, 20, true);            // version made by
+            cen.setUint16(6, 20, true);            // version needed
+            cen.setUint16(8, 0x0800, true);
+            cen.setUint16(10, 0, true);
+            cen.setUint16(12, dosTime, true);
+            cen.setUint16(14, dosDate, true);
+            cen.setUint32(16, crc, true);
+            cen.setUint32(20, size, true);
+            cen.setUint32(24, size, true);
+            cen.setUint16(28, nameBytes.length, true);
+            cen.setUint32(42, offset, true);
+            central.push(new Uint8Array(cen.buffer), nameBytes);
+            offset += 30 + nameBytes.length + size;
+          });
+          var centralSize = central.reduce(function (sum, part) { return sum + part.length; }, 0);
+          var end = new DataView(new ArrayBuffer(22));
+          end.setUint32(0, 0x06054b50, true);
+          end.setUint16(8, entries.length, true);
+          end.setUint16(10, entries.length, true);
+          end.setUint32(12, centralSize, true);
+          end.setUint32(16, offset, true);
+          return new Blob(parts.concat(central, [new Uint8Array(end.buffer)]),
+            { type: "application/zip" });
+        }
+        function buildBrowserZip(built) {
+          var readme =
+            "THIỆP GIÁNG SINH 3D — HƯỚNG DẪN MỞ THIỆP\n" +
+            "========================================\n\n" +
+            sender() + " gửi tặng " + recipient() + " một tấm thiệp Giáng sinh 3D có bìa, nhạc nền và cảnh xoay được.\n\n" +
+            "CÁCH MỞ:\n" +
+            "1. Giải nén file .zip này (trên iPhone: mở ứng dụng Tệp/Files, chạm vào file .zip; trên Android: mở ứng dụng Tệp, chạm vào file .zip rồi chọn Giải nén; trên máy tính: nhấp chuột phải, chọn Extract All / Giải nén).\n" +
+            "2. Mở file \"" + built.filename + "\" bằng trình duyệt Safari hoặc Chrome.\n" +
+            "3. Bấm \"Mở thiệp\" để nghe nhạc và xoay cảnh 3D. Kéo ngang để xoay, chụm hai ngón để phóng to, chạm vào nhân vật để bạn ấy chào bạn.\n\n" +
+            "Chúc bạn một đêm Giáng sinh thật ấm áp!\n";
+          return {
+            blob: buildZipBlob([
+              { name: built.filename, bytes: utf8Bytes(built.htmlText) },
+              { name: "HUONG-DAN-MO-THIEP.txt", bytes: utf8Bytes(readme) }
+            ]),
+            filename: built.filename.replace(/\.html$/, ".zip")
+          };
+        }
+
+        var lastBrowserFile = null; // the .zip file, for the share sheet
         var lastBrowserUrl = null;
+        var lastZipUrl = null;
         function isPhoneLike() {
           var ua = navigator.userAgent || "";
           if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
@@ -2506,63 +2618,82 @@
           return navigator.share({
             files: [file],
             title: "Thiệp Giáng sinh gửi " + recipient(),
-            text: sender() + " gửi bạn một tấm thiệp Giáng sinh 3D — mở file bằng trình duyệt, bấm “Mở thiệp” nhé!"
+            text: sender() + " gửi bạn một tấm thiệp Giáng sinh 3D — tải file .zip về, giải nén rồi mở file thiệp bên trong bằng trình duyệt, bấm “Mở thiệp” nhé!"
           });
         }
         // Show the packaged card in the save box and, when this runs
-        // inside the export tap (autoSave), immediately share it on
-        // phones or download it elsewhere. The box stays as a manual
-        // fallback either way; its link is a real tap target, so it
-        // works even where automatic downloads are blocked.
+        // inside the export tap (autoSave), immediately share the .zip
+        // on phones or download the .html elsewhere. The box stays as
+        // a manual fallback either way; its links are real tap targets,
+        // so they work even where automatic downloads are blocked.
+        // Never auto-open the .html on a phone: no app can open it.
         function presentBrowserCard(built, autoSave) {
+          var zip = buildBrowserZip(built);
           var file = null;
-          try { file = new File([built.blob], built.filename, { type: "text/html" }); } catch (err) { file = null; }
+          try { file = new File([zip.blob], zip.filename, { type: "application/zip" }); } catch (err) { file = null; }
           lastBrowserFile = file;
           if (lastBrowserUrl) URL.revokeObjectURL(lastBrowserUrl);
+          if (lastZipUrl) URL.revokeObjectURL(lastZipUrl);
           lastBrowserUrl = URL.createObjectURL(built.blob);
+          lastZipUrl = URL.createObjectURL(zip.blob);
           browserSaveLink.href = lastBrowserUrl;
           browserSaveLink.setAttribute("download", built.filename);
+          browserZipLink.href = lastZipUrl;
+          browserZipLink.setAttribute("download", zip.filename);
           var shareable = canShareBrowserFile(file);
           browserShareBtn.hidden = !shareable;
           browserSaveBox.hidden = false;
-          var size = sizeText(built.blob.size);
-          if (autoSave && isPhoneLike() && shareable) {
-            exportStatus.textContent = "Đã đóng gói xong (" + size +
-              ") — bạn chọn “Lưu vào Files/Tệp” để lưu vào máy, hoặc gửi thẳng qua Zalo, Messenger nhé!";
+          var phone = isPhoneLike();
+          var zipSize = sizeText(zip.blob.size);
+          browserSaveText.textContent = phone
+            ? "Trên điện thoại, thiệp được đóng gói thành file .zip (" + zipSize +
+              ") vì điện thoại không mở thẳng được file .html. Bấm nút chia sẻ để gửi qua Zalo, Messenger hoặc lưu vào Files/Tệp — người nhận tải về, giải nén rồi mở file thiệp bên trong bằng Safari hay Chrome (trong .zip có sẵn hướng dẫn)."
+            : "File .html (" + sizeText(built.blob.size) +
+              ") mở thẳng bằng Chrome hay Safari trên máy tính. Muốn gửi qua Zalo, Messenger từ điện thoại thì dùng file .zip (" +
+              zipSize + ") ở dưới — người nhận giải nén rồi mở file thiệp bên trong.";
+          if (autoSave && phone && shareable) {
+            exportStatus.textContent = "Đã đóng gói thiệp thành file .zip (" + zipSize +
+              ") — bạn chọn Zalo, Messenger để gửi cho " + recipient() +
+              ", hoặc “Lưu vào Files/Tệp” để lưu vào máy nhé!";
             shareBrowserFile(file).then(function () {
-              exportStatus.textContent = "Đã chia sẻ thiệp trình duyệt có bìa (" + size + ") cho " +
-                recipient() + " rồi đấy! Muốn gửi thêm cho người khác, bấm nút chia sẻ ở dưới.";
+              exportStatus.textContent = "Đã chia sẻ thiệp (file .zip, " + zipSize + ") cho " +
+                recipient() + " rồi đấy! Bạn ấy giải nén rồi mở file thiệp bên trong bằng trình duyệt là thấy bìa. Muốn gửi thêm cho người khác, bấm nút chia sẻ ở dưới.";
             }).catch(function (err) {
               if (err && err.name === "AbortError") {
-                exportStatus.textContent = "Bạn đã đóng bảng chia sẻ — khi sẵn sàng, bấm “Chia sẻ / Lưu vào Files” hoặc “Tải file thiệp” ở dưới nhé.";
+                exportStatus.textContent = "Bạn đã đóng bảng chia sẻ — khi sẵn sàng, bấm “Chia sẻ file .zip” hoặc “Tải file thiệp (.zip)” ở dưới nhé.";
               } else {
-                browserSaveLink.click();
-                exportStatus.textContent = "Điện thoại chưa mở được bảng chia sẻ nên mình chuyển sang tải file (" +
-                  size + "). Nếu chưa thấy file đâu, bấm nút “Tải file thiệp” ở dưới nhé.";
+                exportStatus.textContent = "Điện thoại chưa mở được bảng chia sẻ — bạn bấm “Tải file thiệp (.zip)” ở dưới để tải về rồi gửi qua Zalo, Messenger nhé.";
               }
             });
+          } else if (autoSave && phone) {
+            exportStatus.textContent = "Đã đóng gói thiệp thành file .zip (" + zipSize +
+              ") — bạn bấm “Tải file thiệp (.zip)” ở dưới để tải về, rồi gửi qua Zalo, Messenger cho " +
+              recipient() + " nhé. Đừng tải bản .html trên điện thoại, máy không có ứng dụng mở file đó đâu.";
           } else if (autoSave) {
             browserSaveLink.click();
-            exportStatus.textContent = "Đã xuất thiệp trình duyệt có bìa (" + size +
+            exportStatus.textContent = "Đã xuất thiệp trình duyệt có bìa (" + sizeText(built.blob.size) +
               ") — gửi file .html này cho " + recipient() +
               ", bạn ấy mở bằng Chrome hay Safari là thấy bìa trước, bấm “Mở thiệp” để nghe nhạc và xoay cảnh 3D." +
-              " Nếu máy chưa tải file, bấm nút “Tải file thiệp” ở dưới nhé.";
+              " Nếu máy chưa tải file, bấm nút tải ở dưới nhé; gửi qua điện thoại thì chọn bản .zip.";
           } else {
-            exportStatus.textContent = "Đã đóng gói xong (" + size +
-              ") — bấm nút ở dưới để chia sẻ hoặc tải file thiệp nhé!";
+            exportStatus.textContent = "Đã đóng gói xong — " + (phone
+              ? "bấm “Chia sẻ file .zip” hoặc “Tải file thiệp (.zip)” ở dưới để gửi cho " + recipient() + " nhé!"
+              : "bấm nút tải file .html ở dưới nhé, hoặc bản .zip nếu muốn gửi qua điện thoại!");
           }
-          if (isPhoneLike() || !autoSave) {
+          if (phone || !autoSave) {
             browserSaveBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
           }
         }
         browserShareBtn.addEventListener("click", function () {
-          if (!canShareBrowserFile(lastBrowserFile)) { browserSaveLink.click(); return; }
+          if (!canShareBrowserFile(lastBrowserFile)) {
+            exportStatus.textContent = "Điện thoại chưa mở được bảng chia sẻ — bạn bấm “Tải file thiệp (.zip)” để tải về rồi gửi qua Zalo, Messenger nhé.";
+            return;
+          }
           shareBrowserFile(lastBrowserFile).then(function () {
-            exportStatus.textContent = "Đã chia sẻ thiệp trình duyệt có bìa cho " + recipient() + " rồi đấy!";
+            exportStatus.textContent = "Đã chia sẻ thiệp (file .zip) cho " + recipient() + " rồi đấy! Bạn ấy giải nén rồi mở file thiệp bên trong bằng trình duyệt là thấy bìa.";
           }).catch(function (err) {
             if (err && err.name === "AbortError") return; // user closed the sheet
-            browserSaveLink.click();
-            exportStatus.textContent = "Điện thoại chưa mở được bảng chia sẻ nên mình chuyển sang tải file. Nếu chưa thấy file đâu, bấm nút “Tải file thiệp” nhé.";
+            exportStatus.textContent = "Điện thoại chưa mở được bảng chia sẻ — bạn bấm “Tải file thiệp (.zip)” để tải về rồi gửi qua Zalo, Messenger nhé.";
           });
         });
         function exportBrowserCard() {

@@ -6,6 +6,13 @@
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Thiệp Noel 3D tương tác</title>
+    <script>
+      // A shared card link carries ?xem=1 — mark recipient mode before
+      // first paint so the editor never flashes on the recipient's phone.
+      if (/[?&]xem=1(&|$)/.test(window.location.search)) {
+        document.documentElement.classList.add("recipient-mode");
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Dancing+Script:wght@600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -267,7 +274,25 @@
       .btn:active { transform: scale(.98); }
       .btn-snow { background: linear-gradient(180deg, #2b5ea7, #1d4476); color: #fff; box-shadow: 0 10px 22px rgba(29,68,118,.35); }
       .btn-ghost { background: #f3ead8; color: #7c1d24; }
+      .btn-share-link { background: linear-gradient(180deg, #d63a41, #a31f26); color: #fff; box-shadow: 0 12px 26px rgba(163, 31, 38, .38); font-size: 1.06rem; }
+      .btn-copy-link { background: #fffdf7; color: #7c1d24; box-shadow: inset 0 0 0 1.5px var(--gold); }
       .btn-browser { background: linear-gradient(180deg, #2e7d4f, #1e5c38); color: #fff; box-shadow: 0 10px 22px rgba(30, 92, 56, .35); }
+      /* the generated share link, shown so it can be copied by hand
+         when the clipboard or share sheet is blocked */
+      .link-box {
+        display: grid; gap: 8px; padding: 14px;
+        border: 1.5px solid var(--gold); border-radius: 18px; background: #fff6dd;
+      }
+      .link-box[hidden] { display: none; }
+      .link-box label span { display: block; margin-bottom: 7px; font-size: .88rem; font-weight: 700; color: #5d4a14; }
+      .link-box input {
+        width: 100%; border: 1.5px solid #e3d5bd; border-radius: 12px;
+        background: #fffdf7; color: var(--ink);
+        font: 500 16px/1.4 "Be Vietnam Pro", sans-serif;
+        padding: 11px 12px; outline: none;
+      }
+      .link-box input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242,193,78,.35); }
+      .link-box p { margin: 0; font-size: .9rem; line-height: 1.6; color: #5d4a14; }
       .btn-export { background: linear-gradient(180deg, #ffd977, var(--gold)); color: #5d1420; box-shadow: 0 10px 22px rgba(194, 140, 30, .35); }
       .btn-video { background: linear-gradient(180deg, #d63a41, #a31f26); color: #fff; box-shadow: 0 10px 22px rgba(163, 31, 38, .32); }
       .btn-png { background: #fffdf7; color: #7c1d24; box-shadow: inset 0 0 0 1.5px #e3d5bd; }
@@ -344,6 +369,16 @@
         .scene { min-height: 620px; }
         .speech { max-width: 150px; font-size: .8rem; }
       }
+      /* Recipient mode (shared link, ?xem=1): just the cover and the
+         3D card, full screen — no editor, no export, no picture switch. */
+      html.recipient-mode .wrap {
+        grid-template-columns: minmax(0, 780px);
+        justify-content: center; align-content: center;
+        min-height: 100dvh; padding: clamp(10px, 2.5vw, 28px);
+      }
+      html.recipient-mode .editor { display: none !important; }
+      html.recipient-mode .scene { height: min(880px, calc(100dvh - 20px)); min-height: 0; }
+      html.recipient-mode .scene-switch { display: none; }
       @media (prefers-reduced-motion: reduce) {
         .ornament { animation: none; }
         .cover, .inside, .speech, .drag-hint { transition: none; }
@@ -421,7 +456,17 @@
         </label>
 
         <div class="actions">
-          <button class="btn btn-browser" id="browserBtn" type="button">Xuất thiệp trình duyệt (có bìa)</button>
+          <button class="btn btn-share-link" id="shareLinkBtn" type="button">Chia sẻ link thiệp</button>
+          <button class="btn btn-copy-link" id="copyLinkBtn" type="button">Sao chép link thiệp</button>
+          <div class="link-box" id="linkBox" hidden>
+            <label>
+              <span>Link thiệp của bạn</span>
+              <input id="linkInput" type="text" readonly autocomplete="off" />
+            </label>
+            <p>Gửi link này qua Zalo, Messenger là người nhận bấm vào mở được ngay trên điện thoại — thấy bìa trước, bấm “Mở thiệp” là nhạc vang lên và cảnh 3D xoay được, không cần tải file.</p>
+          </div>
+          <p class="export-status" id="linkStatus" aria-live="polite"></p>
+          <button class="btn btn-browser" id="browserBtn" type="button">Xuất file thiệp cho máy tính (có bìa)</button>
           <button class="btn btn-export" id="gifBtn" type="button">Xuất thiệp động (GIF)</button>
           <button class="btn btn-video" id="videoBtn" type="button">Xuất video kèm nhạc</button>
           <button class="btn btn-png" id="exportBtn" type="button">Xuất ảnh tĩnh (PNG)</button>
@@ -443,7 +488,7 @@
           </span>
           <span id="snowLabel">Tuyết đang chờ trong mây…</span>
         </p>
-        <p class="tip">Mẹo nhỏ: bấm “Thay ảnh 3D” 1, 2, 3, 4 để đổi cảnh — ông già Noel, tuần lộc kéo xe quà, gia đình người tuyết dưới cực quang, hay gấu trắng ôm quà; ngay trên thiệp cũng có nút “Thay ảnh” để chuyển nhanh. Nút “Xuất thiệp trình duyệt (có bìa)” tạo thiệp mở bằng Chrome hay Safari: người nhận thấy bìa trước, bấm “Mở thiệp” là nhạc vang lên và cảnh 3D xoay được. Vì điện thoại thường không có ứng dụng mở thẳng file .html, trên điện thoại thiệp được đóng gói thành file .zip để bạn gửi qua Zalo, Messenger hoặc lưu vào Files/Tệp — người nhận tải về, giải nén rồi mở file thiệp bên trong bằng trình duyệt (trong .zip có sẵn hướng dẫn). Trên máy tính, file .html được tải xuống như thường. Kéo ngang trên thiệp để xoay quanh cây thông, chụm hai ngón để phóng to, chạm vào nhân vật để bạn ấy nhảy lên chào bạn; chọn ảnh và xoay tới góc ưng ý rồi xuất GIF động, video kèm nhạc hoặc ảnh PNG cũng được nhé.</p>
+        <p class="tip">Mẹo nhỏ: bấm “Thay ảnh 3D” 1, 2, 3, 4 để đổi cảnh — ông già Noel, tuần lộc kéo xe quà, gia đình người tuyết dưới cực quang, hay gấu trắng ôm quà; ngay trên thiệp cũng có nút “Thay ảnh” để chuyển nhanh. Cách gửi dễ nhất, nhất là trên điện thoại, là bấm “Chia sẻ link thiệp” hoặc “Sao chép link thiệp” rồi gửi link qua Zalo, Messenger: link đã mang theo tên người nhận, tên người gửi, lời chúc, ảnh 3D và nhạc bạn đã chọn, người nhận bấm vào là mở được ngay, không cần tải file. Nút “Xuất file thiệp cho máy tính (có bìa)” dành cho máy tính: tải file .html về mở bằng Chrome hay Safari là thấy bìa trước. Điện thoại thường không có ứng dụng mở file thiệp tải về, nên đừng gửi file cho người dùng điện thoại — gửi link nhé. Kéo ngang trên thiệp để xoay quanh cây thông, chụm hai ngón để phóng to, chạm vào nhân vật để bạn ấy nhảy lên chào bạn; chọn ảnh và xoay tới góc ưng ý rồi xuất GIF động, video kèm nhạc hoặc ảnh PNG cũng được nhé.</p>
       </aside>
     </main>
 
@@ -469,6 +514,11 @@
         var snowLabel = document.getElementById("snowLabel");
         var musicBtn = document.getElementById("musicBtn");
         var musicFab = document.getElementById("musicFab");
+        var shareLinkBtn = document.getElementById("shareLinkBtn");
+        var copyLinkBtn = document.getElementById("copyLinkBtn");
+        var linkBox = document.getElementById("linkBox");
+        var linkInput = document.getElementById("linkInput");
+        var linkStatus = document.getElementById("linkStatus");
         var browserBtn = document.getElementById("browserBtn");
         var browserSaveBox = document.getElementById("browserSaveBox");
         var browserSaveLink = document.getElementById("browserSaveLink");
@@ -493,6 +543,28 @@
           var presetBlock = document.getElementById("card-preset");
           if (presetBlock) cardPreset = JSON.parse(presetBlock.textContent);
         } catch (err) { cardPreset = null; }
+        // A shared card link carries the same greeting in its URL
+        // (?xem=1&to=…&from=…&msg=…&anh=1-4&nhac=0/1), so the recipient
+        // just taps the link on their phone — no file to download or
+        // unzip, which phones cannot open reliably. URL values win
+        // over any baked-in preset, and xem=1 switches to recipient
+        // mode: cover + 3D card only, editor and exports hidden.
+        var recipientMode = false;
+        try {
+          var urlParams = new URLSearchParams(window.location.search);
+          if (urlParams.has("xem") || urlParams.has("to") || urlParams.has("msg")) {
+            var urlCard = {};
+            if (urlParams.get("to")) urlCard.to = urlParams.get("to").slice(0, 40);
+            if (urlParams.get("from")) urlCard.from = urlParams.get("from").slice(0, 40);
+            if (urlParams.get("msg")) urlCard.msg = urlParams.get("msg").slice(0, 420);
+            var urlVariant = parseInt(urlParams.get("anh"), 10);
+            if (urlVariant >= 1 && urlVariant <= 4) urlCard.variant = urlVariant;
+            if (urlParams.has("nhac")) urlCard.music = urlParams.get("nhac") !== "0";
+            recipientMode = urlParams.get("xem") === "1";
+            cardPreset = Object.assign({}, cardPreset, urlCard);
+          }
+        } catch (err) { recipientMode = false; }
+        if (recipientMode) document.documentElement.classList.add("recipient-mode");
         if (cardPreset) {
           if (cardPreset.to) toInput.value = cardPreset.to;
           if (cardPreset.from) fromInput.value = cardPreset.from;
@@ -575,6 +647,7 @@
           signName.textContent = sender();
           messageOut.textContent = msgInput.value.trim() || "Chúc bạn một đêm Giáng sinh an lành và ấm áp.";
           speech.textContent = phrases()[speechIdx % phrases().length];
+          refreshLinkBox(); // keep a shown share link in step with edits
         }
         [toInput, fromInput, msgInput].forEach(function (el) {
           el.addEventListener("input", render);
@@ -1843,6 +1916,7 @@
           musicWanted = !musicWanted;
           if (musicWanted) startMusic(); else stopMusic();
           updateMusicUI();
+          refreshLinkBox();
         }
         musicBtn.addEventListener("click", toggleMusic);
         musicFab.addEventListener("click", toggleMusic);
@@ -1981,7 +2055,7 @@
         var exporting = false;
         function waitMs(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
         function setExportBusy(busy) {
-          [browserBtn, gifBtn, videoBtn, exportBtn, toggleBtn, musicBtn, musicFab, toInput, fromInput, msgInput]
+          [shareLinkBtn, copyLinkBtn, browserBtn, gifBtn, videoBtn, exportBtn, toggleBtn, musicBtn, musicFab, toInput, fromInput, msgInput]
             .forEach(function (el) { el.disabled = busy; });
           variantBtns.forEach(function (el) { el.disabled = busy; });
         }
@@ -2323,6 +2397,83 @@
         }
         videoBtn.addEventListener("click", exportVideo);
 
+        /* ---- Share by link (the phone-friendly way) ----
+           A downloaded .html/.zip is a dead end on a phone: there is
+           no app to open it. A link to the card's public page always
+           opens. The greeting travels inside the URL (?xem=1&to=…&
+           from=…&msg=…&anh=1-4&nhac=0/1); opening it shows recipient
+           mode — cover first, tap "Mở thiệp" for music + the 3D
+           scene, with the editor and export buttons hidden. File
+           export below stays for computers.
+           The link is built on the card's public GitHub Pages address
+           rather than the address currently open, so it stays valid
+           even when the card is being previewed inside an app whose
+           own address cannot be shared. */
+        var CARD_PAGE_URL = "https://0398835428.github.io/Thuan/thiep-noel-tuong-tac.html";
+        function buildCardLink() {
+          var url = new URL(CARD_PAGE_URL);
+          var p = url.searchParams;
+          p.set("xem", "1");
+          p.set("to", recipient());
+          p.set("from", sender());
+          p.set("msg", msgInput.value.trim() || "Chúc bạn một đêm Giáng sinh an lành và ấm áp.");
+          p.set("anh", String(currentVariant));
+          p.set("nhac", musicWanted ? "1" : "0");
+          return url.toString();
+        }
+        function refreshLinkBox() {
+          if (linkBox.hidden) return;
+          linkInput.value = buildCardLink();
+        }
+        function showLinkBox(link) {
+          linkInput.value = link;
+          linkBox.hidden = false;
+        }
+        function copyCardLink(link) {
+          showLinkBox(link);
+          function manualCopy() {
+            linkInput.focus();
+            linkInput.select();
+            var done = false;
+            try { done = document.execCommand("copy"); } catch (err) { done = false; }
+            linkStatus.textContent = done
+              ? "Đã sao chép link thiệp rồi — bạn dán vào Zalo, Messenger gửi cho " + recipient() + " nhé. Bạn ấy bấm vào link là mở được thiệp ngay trên điện thoại."
+              : "Link thiệp đã hiện ở ô trên — bạn chạm giữ vào link, chọn “Sao chép”, rồi dán vào Zalo, Messenger gửi cho " + recipient() + " nhé.";
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(function () {
+              linkStatus.textContent = "Đã sao chép link thiệp rồi — bạn dán vào Zalo, Messenger gửi cho " + recipient() + " nhé. Bạn ấy bấm vào link là mở được thiệp ngay trên điện thoại.";
+            }).catch(manualCopy);
+          } else {
+            manualCopy();
+          }
+        }
+        shareLinkBtn.addEventListener("click", function () {
+          var link = buildCardLink();
+          showLinkBox(link);
+          if (!navigator.share) {
+            copyCardLink(link);
+            return;
+          }
+          navigator.share({
+            title: "Thiệp Giáng sinh gửi " + recipient(),
+            text: sender() + " gửi bạn một tấm thiệp Giáng sinh 3D — bấm vào link, rồi bấm “Mở thiệp” để nghe nhạc và xoay cảnh 3D nhé!",
+            url: link
+          }).then(function () {
+            linkStatus.textContent = "Đã chia sẻ link thiệp cho " + recipient() + " rồi đấy! Bạn ấy bấm vào link là thấy bìa thiệp, bấm “Mở thiệp” là nhạc và cảnh 3D chạy ngay trên điện thoại.";
+          }).catch(function (err) {
+            if (err && err.name === "AbortError") {
+              linkStatus.textContent = "Bạn đã đóng bảng chia sẻ — link thiệp vẫn ở ô trên, bạn sao chép rồi gửi qua Zalo, Messenger cũng được nhé.";
+            } else {
+              copyCardLink(link);
+            }
+          });
+        });
+        copyLinkBtn.addEventListener("click", function () {
+          copyCardLink(buildCardLink());
+        });
+        linkInput.addEventListener("click", function () { linkInput.select(); });
+
         /* ---- Browser card with cover (standalone .html) ----
            Clones this very page, inlines the 3D library so the file needs
            no companion files, resets it to the closed cover, hides the
@@ -2397,6 +2548,7 @@
 
         function buildBrowserCardBlob(threeSource) {
           var clone = document.documentElement.cloneNode(true);
+          clone.classList.remove("recipient-mode");
           var scripts = clone.querySelectorAll("script");
           var threeScript = findThreeScript(clone);
           if (!threeScript) throw new Error("three script not found");
@@ -2422,6 +2574,12 @@
           if (errorClone) { errorClone.removeAttribute("style"); errorClone.textContent = ""; }
           var statusClone = clone.querySelector("#exportStatus");
           if (statusClone) statusClone.textContent = "";
+          var linkBoxClone = clone.querySelector("#linkBox");
+          if (linkBoxClone) linkBoxClone.hidden = true;
+          var linkInputClone = clone.querySelector("#linkInput");
+          if (linkInputClone) linkInputClone.removeAttribute("value");
+          var linkStatusClone = clone.querySelector("#linkStatus");
+          if (linkStatusClone) linkStatusClone.textContent = "";
           var saveBoxClone = clone.querySelector("#browserSaveBox");
           if (saveBoxClone) saveBoxClone.hidden = true;
           var saveLinkClone = clone.querySelector("#browserSaveLink");
@@ -2646,8 +2804,8 @@
           var phone = isPhoneLike();
           var zipSize = sizeText(zip.blob.size);
           browserSaveText.textContent = phone
-            ? "Trên điện thoại, thiệp được đóng gói thành file .zip (" + zipSize +
-              ") vì điện thoại không mở thẳng được file .html. Bấm nút chia sẻ để gửi qua Zalo, Messenger hoặc lưu vào Files/Tệp — người nhận tải về, giải nén rồi mở file thiệp bên trong bằng Safari hay Chrome (trong .zip có sẵn hướng dẫn)."
+            ? "Lưu ý: điện thoại thường không mở được file thiệp tải về. Cách gửi chắc chắn nhất trên điện thoại là nút “Chia sẻ link thiệp” ở trên — người nhận bấm link là mở được ngay. File .zip (" + zipSize +
+              ") ở dưới chỉ nên dùng khi người nhận mở bằng máy tính: tải về, giải nén rồi mở file thiệp bên trong bằng trình duyệt (trong .zip có sẵn hướng dẫn)."
             : "File .html (" + sizeText(built.blob.size) +
               ") mở thẳng bằng Chrome hay Safari trên máy tính. Muốn gửi qua Zalo, Messenger từ điện thoại thì dùng file .zip (" +
               zipSize + ") ở dưới — người nhận giải nén rồi mở file thiệp bên trong.";
@@ -2766,6 +2924,7 @@
           speechIdx = 0;
           speech.textContent = phrases()[0];
           if (api) api.setVariant(n);
+          refreshLinkBox();
           if (announce) {
             if (!opened) setOpened(true);
             else if (api) api.burst(reduced ? 200 : 500);
@@ -2779,6 +2938,7 @@
         applyVariant(currentVariant, false);
 
         render();
+        if (recipientMode) document.title = "Thiệp Giáng sinh gửi " + recipient();
         setLevel(0);
       })();
     </script>
